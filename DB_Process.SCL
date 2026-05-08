@@ -1,0 +1,142 @@
+DATA_BLOCK "DB_Process"
+{ S7_Optimized_Access := 'FALSE' }
+VERSION : 0.1
+NON_RETAIN
+   STRUCT 
+      "H31.00Addr" : UDInt;   // 给定虚拟DI设定寄存器地址
+      "H11.12Addr" : UDInt;   // 移动位移地址
+      "H11.14Addr" : UDInt;   // 运行速度
+      "H11.15Addr" : UDInt;   // 加减速时间
+      "H0B.07Addr" : UDInt;   // 当前的绝对位置
+      "H0B.00Addr" : UDInt;   // 实际电机转速
+      "H17.34Addr" : UDInt;
+      "H0B.34Addr" : UDInt;   // 故障码
+      加速度X阈值 { S7_SetPoint := 'True'} : Int;   // m/s²
+      加速度Y阈值 { S7_SetPoint := 'True'} : Int;   // m/s²
+      加速度Z阈值 { S7_SetPoint := 'True'} : Int;   // m/s²
+      角速度X阈值 { S7_SetPoint := 'True'} : Int;   // °/s
+      角速度Y阈值 { S7_SetPoint := 'True'} : Int;   // °/s
+      角速度Z阈值 : Int;
+      角度X阈值 { S7_SetPoint := 'True'} : Int;   // ° 
+      角度Y阈值 { S7_SetPoint := 'True'} : Int;   // ° 
+      角度Z阈值 : Int;
+      温度上限 { S7_SetPoint := 'True'} : Int;   // ℃
+      温度下限 { S7_SetPoint := 'True'} : Int;   // ℃
+      湿度上限 { S7_SetPoint := 'True'} : Int;   // %RH
+      M1_StationID : UInt;
+      M1_TargetPos : Int;   // 目标位置
+      M1_TargetSpeed : Int;   // 速度
+      M1_AccDecTime : Int;   // 加减速时间
+      M1_StartCmd : Bool;   // 手动启动按钮
+      M2_StationID : UInt;
+      M2_TargetPos : Int;
+      M2_TargetSpeed : Int;
+      M2_AccDecTime : Int;
+      M2_StartCmd : Bool;
+      M3_StationID : UInt;
+      M3_TargetPos : Int;
+      M3_TargetSpeed : Int;
+      M3_AccDecTime : Int;
+      M3_StartCmd : Bool;
+      M1_Stop : Bool;
+      M2_Stop : Bool;
+      M3_Stop : Bool;
+      M1_Busy : Bool;
+      M2_Busy : Bool;
+      M3_Busy : Bool;
+      M1_Done : Bool;
+      M2_Done : Bool;
+      M3_Done : Bool;
+      M1_Error : Bool;
+      M2_Error : Bool;
+      M3_Error : Bool;
+      M1_ErrorCode : Word;
+      M2_ErrorCode : Word;
+      M3_ErrorCode : Word;
+      AutoStart : Bool;   // 顺序启动按钮
+      M1_ActPos : DInt;   // 实际位置
+      M2_ActPos : DInt;
+      M3_ActPos : DInt;
+      M1_ActSpeed : Int;   // 实际速度
+      M2_ActSpeed : Int;
+      M3_ActSpeed : Int;
+      AutoDone : Bool;
+      ACTUALPOS : DInt;
+      M1AtPos : Bool;   // 松开位置
+      M1At0 : Bool;   // 夹紧位置
+      M1SerAlar : Bool;   // 伺服报警
+      M1SerCode : Word;   // 伺服报警错误码
+      M1Enable : Bool;   // 是否使能
+      M1Stable : Bool;   // 抱闸是否松开
+      M1Look_0 : Int;   // 回零状态0无零位、1回零中、2已回零
+      M2AtPos : Bool;   // 松开位置
+      M2SerAlar : Bool;   // 伺服报警
+      M2At0 : Bool;   // 夹紧位置
+      M2SerCode : Word;   // 伺服报警错误码
+      M2Enable : Bool;   // 是否使能
+      M2Stable : Bool;   // 抱闸是否松开
+      M2Look_0 : Int;   // 回零状态0无零位、1回零中、2已回零
+      M3AtPos : Bool;   // 松开位置
+      M3At0 : Bool;   // 夹紧位置
+      M3SerAlar : Bool;   // 伺服报警
+      M3SerCode : Word;   // 伺服报警错误码
+      M3Enable : Bool;   // 是否使能
+      M3Stable : Bool;   // 抱闸是否松开
+      M3Look_0 : Int;   // 回零状态0无零位、1回零中、2已回零
+      DoorStat : Int;   // 0全关、1全开、2打开中、3关闭中
+      ChargeStat : Bool;   // 0断开、1接通
+      M1_ENABLED : Bool;   // 使能命令
+      M1_STABLED : Bool;   // 抱闸命令
+      M1_TO_0 : Bool;   // 回零
+      M1_RESET_ALARM : Bool;   // 报警复位
+      M2_ENABLED : Bool;   // 使能命令
+      M2_STABLED : Bool;   // 抱闸命令
+      M2_TO_0 : Bool;   // 回零
+      M2_RESET_ALARM : Bool;   // 报警复位
+      M3_ENABLED : Bool;   // 使能命令
+      M3_STABLED : Bool;   // 抱闸命令
+      M3_TO_0 : Bool;   // 回零
+      M3_RESET_ALARM : Bool;   // 报警复位
+      DOOR_CMD : Bool;   // 舱门控制0关闭、1打开
+      DOOR_STOP : Bool;   // 舱门停止运动
+      CHARFE_CMD : Bool;   // 充电器控制
+      CHARGE_STS : Int;   // 0未充电、1充电中、2已充满
+   END_STRUCT;
+
+
+BEGIN
+   "H31.00Addr" := 412545;
+   "H11.12Addr" := 44365;
+   "H11.14Addr" := 44367;
+   "H11.15Addr" := 44368;
+   "H0B.07Addr" := 42824;
+   "H0B.00Addr" := 42817;
+   "H17.34Addr" := 45923;
+   "H0B.34Addr" := 42851;
+   加速度X阈值 := 10;
+   加速度Y阈值 := 10;
+   加速度Z阈值 := 10;
+   角速度X阈值 := 30;
+   角速度Y阈值 := 30;
+   角度X阈值 := 30;
+   角度Y阈值 := 30;
+   温度上限 := 80;
+   温度下限 := -15;
+   湿度上限 := 90;
+   M1_StationID := 1;
+   M1_TargetPos := 0;
+   M1_TargetSpeed := 100;
+   M1_AccDecTime := 200;
+   M2_StationID := 2;
+   M2_TargetPos := 0;
+   M2_TargetSpeed := 100;
+   M2_AccDecTime := 200;
+   M2_StartCmd := false;
+   M3_StationID := 3;
+   M3_TargetPos := 0;
+   M3_TargetSpeed := 100;
+   M3_AccDecTime := 200;
+   M3_StartCmd := false;
+
+END_DATA_BLOCK
+

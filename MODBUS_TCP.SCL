@@ -1,0 +1,13 @@
+DATA_BLOCK "MODBUS_TCP"
+{ S7_Optimized_Access := 'FALSE' }
+VERSION : 0.1
+NON_RETAIN
+   STRUCT 
+      data : Array[0..159] of Word;   // Modbus保持寄存器统一缓冲区
+   END_STRUCT;
+
+
+BEGIN
+
+END_DATA_BLOCK
+

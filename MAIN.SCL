@@ -1,0 +1,9 @@
+#MB_COMM_LOAD_DRIVER_Instance(REQ:="FirstScan",
+                              "PORT":="Local~CM_1241_(RS422_485)_1",
+                              BAUD:=115200,
+                              MB_DB:="FB_MOTOR_MANAGE_DB".Master_Instance);
+
+
+                              
+APP交互();
+FB_MOTOR_MANAGE();

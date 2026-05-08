@@ -1,0 +1,446 @@
+Static	
+Motor1	"FB_ONE_MONTOR"
+Motor2	"FB_ONE_MONTOR"
+Motor3	"FB_ONE_MONTOR"
+Master_Instance	MB_MASTER
+iStep	Int
+tReadInterval	TON_TIME
+tResetPulse1	TON_TIME
+tResetPulse2	TON_TIME
+tResetPulse3	TON_TIME
+tMotorTimeout	TON_TIME
+rtM1Enable	R_TRIG
+rtSV1Err	R_TRIG
+rtSV2Err	R_TRIG
+rtSV3Err	R_TRIG
+rtM1JogPos	R_TRIG
+rtM2JogPos	R_TRIG
+rtM3JogPos	R_TRIG
+rtM1JogRev	R_TRIG
+rtM2JogRev	R_TRIG
+rtM3JogRev	R_TRIG
+ftM1Enable	F_TRIG
+rtM2Enable	R_TRIG
+ftM2Enable	F_TRIG
+rtM3Enable	R_TRIG
+ftM3Enable	F_TRIG
+ftM1JogPos	F_TRIG
+ftM2JogPos	F_TRIG
+ftM3JogPos	F_TRIG
+ftM1JogRev	F_TRIG
+ftM2JogRev	F_TRIG
+ftM3JogRev	F_TRIG
+bM1ReadPos	Bool
+bM2ReadPos	Bool
+bM3ReadPos	Bool
+bM1ReadPending	Bool
+bM2ReadPending	Bool
+bM3ReadPending	Bool
+bM1CmdPending	Bool
+bM2CmdPending	Bool
+bM3CmdPending	Bool
+
+
+
+#tReadInterval(IN := NOT #tReadInterval.Q, PT := T#400MS);
+REGION RT_FT
+    #rtM1Enable(CLK := "DB_Process".M1_ENABLED); // 使能置 1
+    #ftM1Enable(CLK := "DB_Process".M1_ENABLED); // 使能置 0
+    #rtM2Enable(CLK := "DB_Process".M2_ENABLED); // 使能置 1
+    #ftM2Enable(CLK := "DB_Process".M2_ENABLED); // 使能置 0
+    #rtM3Enable(CLK := "DB_Process".M3_ENABLED); // 使能置 1
+    #ftM3Enable(CLK := "DB_Process".M3_ENABLED); // 使能置 0
+    #rtSV1Err(CLK := "SV1_ERR" OR #Motor1.bError);
+    #rtSV2Err(CLK := "SV2_ERR" OR #Motor2.bError);
+    #rtSV3Err(CLK := "SV3_ERR" OR #Motor3.bError);
+    #rtM1JogPos(CLK := "DB_Process".M1_JOG_POS);
+    #ftM1JogPos(CLK := "DB_Process".M1_JOG_POS);
+    #rtM1JogRev(CLK := "DB_Process".M1_JOG_REV);
+    #ftM1JogRev(CLK := "DB_Process".M1_JOG_REV);
+    #rtM2JogPos(CLK := "DB_Process".M2_JOG_POS);
+    #ftM2JogPos(CLK := "DB_Process".M2_JOG_POS);
+    #rtM2JogRev(CLK := "DB_Process".M2_JOG_REV);
+    #ftM2JogRev(CLK := "DB_Process".M2_JOG_REV);
+    #rtM3JogPos(CLK := "DB_Process".M3_JOG_POS);
+    #ftM3JogPos(CLK := "DB_Process".M3_JOG_POS);
+    #rtM3JogRev(CLK := "DB_Process".M3_JOG_REV);
+    #ftM3JogRev(CLK := "DB_Process".M3_JOG_REV);
+END_REGION
+REGION CMD_LATCH
+    // M1 命令锁存
+    IF "DB_Process".M1_StartCmd OR "DB_Process".M1_Stop
+        OR "DB_Process".M1_TO_0
+        OR #rtM1Enable.Q OR #ftM1Enable.Q
+        OR #rtM1JogPos.Q OR #ftM1JogPos.Q
+        OR #rtM1JogRev.Q OR #ftM1JogRev.Q THEN
+        #bM1CmdPending := TRUE;
+    END_IF;
+    
+    // M2 命令锁存
+    IF "DB_Process".M2_StartCmd OR "DB_Process".M2_Stop
+        OR "DB_Process".M2_TO_0
+        OR #rtM2Enable.Q OR #ftM2Enable.Q
+        OR #rtM2JogPos.Q OR #ftM2JogPos.Q
+        OR #rtM2JogRev.Q OR #ftM2JogRev.Q THEN
+        #bM2CmdPending := TRUE;
+    END_IF;
+    
+    // M3 命令锁存
+    IF "DB_Process".M3_StartCmd OR "DB_Process".M3_Stop
+        OR "DB_Process".M3_TO_0
+        OR #rtM3Enable.Q OR #ftM3Enable.Q
+        OR #rtM3JogPos.Q OR #ftM3JogPos.Q
+        OR #rtM3JogRev.Q OR #ftM3JogRev.Q THEN
+        #bM3CmdPending := TRUE;
+    END_IF;
+    
+    // 报警时标记需要读取错误码
+    IF #rtSV1Err.Q THEN
+        #bM1ReadPending := TRUE;
+    END_IF;
+    IF #rtSV2Err.Q THEN
+        #bM2ReadPending := TRUE;
+    END_IF;
+    IF #rtSV3Err.Q THEN
+        #bM3ReadPending := TRUE;
+    END_IF;
+    // 轮询到期也标记读取
+    IF #tReadInterval.Q THEN
+        #bM1ReadPending := TRUE;
+        #bM2ReadPending := TRUE;
+        #bM3ReadPending := TRUE;
+    END_IF;
+END_REGION
+CASE #iStep OF
+    0: // 空闲：命令优先，读取其次
+        // 命令优先级高于轮询
+        IF #bM1CmdPending THEN
+            #bM1CmdPending := FALSE;
+            #iStep := 1;
+        ELSIF #bM2CmdPending THEN
+            #bM2CmdPending := FALSE;
+            #iStep := 2;
+        ELSIF #bM3CmdPending THEN
+            #bM3CmdPending := FALSE;
+            #iStep := 3;
+            // 轮询读取
+        ELSIF #bM1ReadPending THEN
+            #bM1ReadPending := FALSE;
+            #iStep := 10;
+        ELSIF #bM2ReadPending THEN
+            #bM2ReadPending := FALSE;
+            #iStep := 11;
+        ELSIF #bM3ReadPending THEN
+            #bM3ReadPending := FALSE;
+            #iStep := 12;
+        END_IF;
+
+   1:
+        #Motor1(
+                iSlaveAddr   := "DB_Process".M1_StationID,
+                bStart       := "DB_Process".M1_StartCmd,
+                bStop        := "DB_Process".M1_Stop,
+                bReadPos     := FALSE,
+                bHome        := "DB_Process".M1_TO_0,
+                bEnable      := "DB_Process".M1_ENABLED,
+                bJogPos      := "DB_Process".M1_JOG_POS,
+                bJogRev      := "DB_Process".M1_JOG_REV,
+                bSV_ERR      := "SV1_ERR",
+                iAccDecTime  := "DB_Process".M1_AccDecTime,
+                iPosition    := "DB_Process".M1_TargetPos,
+                iSpeed       := "DB_Process".M1_TargetSpeed,
+                ioStartStatus := "MODBUS_TCP".data[137],
+                ioStopStatus  := "MODBUS_TCP".data[138],
+                diActualPos  => "DB_Process".M1_ActPos,
+                iActSpeed    => "DB_Process".M1_ActSpeed,
+                iSerCode     => "DB_Process".M1SerCode,
+                bSerAlar     => "DB_Process".M1SerAlar,
+                bEnableDone  => "DB_Process".M1Enable,
+                iHomeDone    => "DB_Process".M1Look_0,
+                INI_MASTER   := #Master_Instance
+        );
+        
+        IF #Motor1.bDone OR #Motor1.bReadDone OR #Motor1.bError OR #tMotorTimeout.Q THEN  
+            #tMotorTimeout(IN := FALSE,
+                           PT := T#5S);
+            "DB_Process".M1_StartCmd := FALSE;
+            "DB_Process".M1_Stop := FALSE;
+            "DB_Process".M1_TO_0 := FALSE;
+            "DB_Process".M1_RESET_ALARM := FALSE;
+            "MODBUS_TCP".data[132] := 0;
+            // 出错后立即触发读取，获取错误码
+            IF #Motor1.bError THEN
+                #bM1ReadPending := TRUE;
+            END_IF;
+            #Motor1.bDone := FALSE;
+            #Motor1.bReadDone := FALSE;
+            #Motor1.bError := FALSE;
+            #iStep := 0;
+        END_IF;
+        
+        // --------------------------------------------------------
+        // 2: 执行M2命令
+        // --------------------------------------------------------
+    2:
+        #Motor2(
+                iSlaveAddr   := "DB_Process".M2_StationID,
+                bStart       := "DB_Process".M2_StartCmd,
+                bStop        := "DB_Process".M2_Stop,
+                bReadPos     := FALSE,
+                bHome        := "DB_Process".M2_TO_0,
+                bEnable      := "DB_Process".M2_ENABLED,
+                bJogPos      := "DB_Process".M2_JOG_POS,
+                bJogRev      := "DB_Process".M2_JOG_REV,
+                bSV_ERR      := "SV2_ERR",
+                iAccDecTime  := "DB_Process".M2_AccDecTime,
+                iPosition    := "DB_Process".M2_TargetPos,
+                iSpeed       := "DB_Process".M2_TargetSpeed,
+                ioStartStatus := "MODBUS_TCP".data[117],
+                ioStopStatus  := "MODBUS_TCP".data[118],
+                diActualPos  => "DB_Process".M2_ActPos,
+                iActSpeed    => "DB_Process".M2_ActSpeed,
+                iSerCode     => "DB_Process".M2SerCode,
+                bSerAlar     => "DB_Process".M2SerAlar,
+                bEnableDone  => "DB_Process".M2Enable,
+                iHomeDone    => "DB_Process".M2Look_0,
+                INI_MASTER   := #Master_Instance
+        );
+        
+        IF #Motor2.bDone OR #Motor2.bReadDone OR #Motor2.bError OR #tMotorTimeout.Q THEN  
+            #tMotorTimeout(IN := FALSE,
+                           PT := T#5S);
+            "DB_Process".M2_StartCmd := FALSE;
+            "DB_Process".M2_Stop := FALSE;
+            "DB_Process".M2_TO_0 := FALSE;
+            "DB_Process".M2_RESET_ALARM := FALSE;
+            "MODBUS_TCP".data[112] := 0;
+            IF #Motor2.bError THEN
+                #bM2ReadPending := TRUE;
+            END_IF;
+            #Motor2.bDone := FALSE;
+            #Motor2.bReadDone := FALSE;
+            #Motor2.bError := FALSE;
+            #iStep := 0;
+        END_IF;
+        
+        // --------------------------------------------------------
+        // 3: 执行M3命令
+        // --------------------------------------------------------
+    3:
+        #Motor3(
+                iSlaveAddr   := "DB_Process".M3_StationID,
+                bStart       := "DB_Process".M3_StartCmd,
+                bStop        := "DB_Process".M3_Stop,
+                bReadPos     := FALSE,
+                bHome        := "DB_Process".M3_TO_0,
+                bEnable      := "DB_Process".M3_ENABLED,
+                bJogPos      := "DB_Process".M3_JOG_POS,
+                bJogRev      := "DB_Process".M3_JOG_REV,
+                bSV_ERR      := "SV3_ERR",
+                iAccDecTime  := "DB_Process".M3_AccDecTime,
+                iPosition    := "DB_Process".M3_TargetPos,
+                iSpeed       := "DB_Process".M3_TargetSpeed,
+                ioStartStatus := "MODBUS_TCP".data[127],
+                ioStopStatus  := "MODBUS_TCP".data[128],
+                diActualPos  => "DB_Process".M3_ActPos,
+                iActSpeed    => "DB_Process".M3_ActSpeed,
+                iSerCode     => "DB_Process".M3SerCode,
+                bSerAlar     => "DB_Process".M3SerAlar,
+                bEnableDone  => "DB_Process".M3Enable,
+                iHomeDone    => "DB_Process".M3Look_0,
+                INI_MASTER   := #Master_Instance
+        );
+        
+        IF #Motor3.bDone OR #Motor3.bReadDone OR #Motor3.bError OR #tMotorTimeout.Q THEN  
+            #tMotorTimeout(IN := FALSE,
+                           PT := T#5S);
+            "DB_Process".M3_StartCmd := FALSE;
+            "DB_Process".M3_Stop := FALSE;
+            "DB_Process".M3_TO_0 := FALSE;
+            "DB_Process".M3_RESET_ALARM := FALSE;
+            "MODBUS_TCP".data[122] := 0;
+            IF #Motor3.bError THEN
+                #bM3ReadPending := TRUE;
+            END_IF;
+            #Motor3.bDone := FALSE;
+            #Motor3.bReadDone := FALSE;
+            #Motor3.bError := FALSE;
+            #iStep := 0;
+        END_IF; 
+        
+        // ========================================================
+        // 10: 读取电机1 状态（位置/速度/使能/报警/回零）
+        //     通过设置 bReadPos=TRUE 触发FB读取序列
+        // ========================================================
+    10: // 读M1状态
+        #bM1ReadPos := TRUE;
+       #Motor1(
+                iSlaveAddr  := "DB_Process".M1_StationID,
+                bReadPos    := #bM1ReadPos,
+                bSV_ERR     := "SV1_ERR",
+                // 其余命令全部为FALSE
+                bStart := FALSE, bStop := FALSE, bHome := FALSE,
+                bEnable := FALSE, bJogPos := FALSE, bJogRev := FALSE,
+                ioStartStatus := "MODBUS_TCP".data[137],
+                ioStopStatus  := "MODBUS_TCP".data[138],
+                diActualPos  => "DB_Process".M1_ActPos,
+                iActSpeed    => "DB_Process".M1_ActSpeed,
+                iSerCode     => "DB_Process".M1SerCode,
+                bSerAlar     => "DB_Process".M1SerAlar,
+                bEnableDone  => "DB_Process".M1Enable,
+                iHomeDone    => "DB_Process".M1Look_0,
+                INI_MASTER   := #Master_Instance
+        ); 
+        IF #Motor1.bReadDone OR #Motor1.bError THEN
+            #bM1ReadPos := FALSE;
+            #Motor1.bReadDone := FALSE;
+            #Motor1.bError := FALSE;
+            #iStep := 11;
+        END_IF;
+        
+    11: // 读M2状态
+        #bM2ReadPos := TRUE;
+       #Motor2(
+                iSlaveAddr  := "DB_Process".M2_StationID,
+                bReadPos    := #bM2ReadPos,
+                bSV_ERR     := "SV2_ERR",
+                bStart := FALSE, bStop := FALSE, bHome := FALSE,
+                bEnable := FALSE, bJogPos := FALSE, bJogRev := FALSE,
+                ioStartStatus := "MODBUS_TCP".data[117],
+                ioStopStatus  := "MODBUS_TCP".data[118],
+                diActualPos  => "DB_Process".M2_ActPos,
+                iActSpeed    => "DB_Process".M2_ActSpeed,
+                iSerCode     => "DB_Process".M2SerCode,
+                bSerAlar     => "DB_Process".M2SerAlar,
+                bEnableDone  => "DB_Process".M2Enable,
+                iHomeDone    => "DB_Process".M2Look_0,
+                INI_MASTER   := #Master_Instance
+        ); 
+        IF #Motor2.bReadDone OR #Motor2.bError THEN
+            #bM2ReadPos := FALSE;
+            #Motor2.bReadDone := FALSE;
+            #Motor2.bError := FALSE;
+            #iStep := 12;
+        END_IF;
+        
+    12: // 读M3状态
+        #bM3ReadPos := TRUE;
+        #Motor3(
+                iSlaveAddr  := "DB_Process".M3_StationID,
+                bReadPos    := #bM3ReadPos,
+                bSV_ERR     := "SV3_ERR",
+                bStart := FALSE, bStop := FALSE, bHome := FALSE,
+                bEnable := FALSE, bJogPos := FALSE, bJogRev := FALSE,
+                ioStartStatus := "MODBUS_TCP".data[127],
+                ioStopStatus  := "MODBUS_TCP".data[128],
+                diActualPos  => "DB_Process".M3_ActPos,
+                iActSpeed    => "DB_Process".M3_ActSpeed,
+                iSerCode     => "DB_Process".M3SerCode,
+                bSerAlar     => "DB_Process".M3SerAlar,
+                bEnableDone  => "DB_Process".M3Enable,
+                iHomeDone    => "DB_Process".M3Look_0,
+                INI_MASTER   := #Master_Instance
+        ); 
+        IF #Motor3.bReadDone OR #Motor3.bError THEN
+            #bM3ReadPos := FALSE;
+            #Motor3.bReadDone := FALSE;
+            #Motor3.bError := FALSE;
+            #iStep := 0;
+        END_IF;
+        
+END_CASE;
+
+REGION RESET_DOOR_BAKE
+    //抱闸对应
+    "SV1_STABLED" := "DB_Process".M1_ENABLED OR "DB_Process".M1_STABLED;
+    // M2使能或松开抱闸命令 
+    "SV2_STABLED" := "DB_Process".M2_ENABLED OR "DB_Process".M2_STABLED;
+    // M3使能或松开抱闸命令
+    "SV3_STABLED" := "DB_Process".M3_ENABLED OR "DB_Process".M3_STABLED;
+    //  伺服抱闸反馈 
+    "DB_Process".M1Stable := "SV1_STAB_OK";
+    "DB_Process".M2Stable := "SV2_STAB_OK";
+    "DB_Process".M3Stable := "SV3_STAB_OK";
+    
+    // 电机 1 复位
+    "SV1_RESET" := "DB_Process".M1_RESET_ALARM;
+    IF "SV1_RESET" THEN
+        #tResetPulse1(IN := TRUE,
+                      PT := T#100MS);
+        IF #tResetPulse1.Q THEN
+            "SV1_RESET" := FALSE;
+            #tResetPulse1(IN := FALSE,
+                          PT := T#100MS);
+            "MODBUS_TCP".data[133] := 0;
+        END_IF;
+    END_IF;
+    
+    // 电机 2 复位
+    "SV2_RESET" := "DB_Process".M2_RESET_ALARM;
+    IF "SV2_RESET" THEN
+        #tResetPulse2(IN := TRUE,
+                      PT := T#100MS);
+        IF #tResetPulse2.Q THEN
+            "SV2_RESET" := FALSE;
+            #tResetPulse2(IN := FALSE,
+                          PT := T#100MS);
+            "MODBUS_TCP".data[113] := 0;
+        END_IF;
+    END_IF;
+    
+    // 电机 3 复位
+    "SV3_RESET" := "DB_Process".M3_RESET_ALARM;
+    IF "SV3_RESET" THEN
+        #tResetPulse3(IN := TRUE,
+                      PT := T#100MS);
+        IF #tResetPulse3.Q THEN
+            "SV3_RESET" := FALSE;
+            #tResetPulse3(IN := FALSE,
+                          PT := T#100MS);
+            "MODBUS_TCP".data[123] := 0;
+        END_IF;
+    END_IF;
+    //  舱门控制（互锁）
+    // 舱门停止优先级最高
+    IF "DB_Process".DOOR_STOP THEN
+        "DOOR_OPEN_CMD" := FALSE;      // Q0.7 关
+        "DOOR_CLOSE_CMD" := FALSE;     // Q1.0 关
+        "DOOR_STOP_CMD" := TRUE;       // Q2.2 开
+        "MODBUS_TCP".data[153] := 0;   // 清零停止命令寄存器
+        "DB_Process".DOOR_STOP := FALSE;
+    ELSE
+        "DOOR_STOP_CMD" := FALSE;      // Q2.2 关
+        // DOOR_CMD=1 打开，DOOR_CMD=0 关闭，互锁
+        IF "DB_Process".DOOR_CMD THEN
+            "DOOR_OPEN_CMD" := TRUE;       // Q0.7
+            "DOOR_CLOSE_CMD" := FALSE;     // Q1.0
+        ELSE
+            "DOOR_OPEN_CMD" := FALSE;      // Q0.7
+            "DOOR_CLOSE_CMD" := TRUE;      // Q1.0
+        END_IF;
+    END_IF;
+    //  舱门状态反馈 
+    // I1.4=DOOR_OPEN_POS, I1.5=DOOR_CLOSE_POS
+    IF "DOOR_OPEN_POS" AND NOT "DOOR_CLOSE_POS" THEN
+        "DB_Process".DoorStat := 1;      // 全开
+    ELSIF NOT "DOOR_OPEN_POS" AND "DOOR_CLOSE_POS" THEN
+        "DB_Process".DoorStat := 0;      // 全关
+    ELSIF NOT "DOOR_OPEN_POS" AND NOT "DOOR_CLOSE_POS" THEN
+        IF "DOOR_OPEN_CMD" THEN
+            "DB_Process".DoorStat := 2;   // 2: 打开中
+        ELSIF "DOOR_CLOSE_CMD" THEN
+            "DB_Process".DoorStat := 3;   // 3: 关闭中
+        END_IF;
+    ELSE
+        // 两个限位同时为真
+        "DB_Process".DoorStat := 4;       // 故障
+    END_IF;
+    
+    //  充电器控制 
+    "CHARGER_START" := "DB_Process".CHARFE_CMD;   // Q0.6
+    //  充电状态反馈 
+    // I2.0=CHARGER_RUN_FB
+    "DB_Process".ChargeStat := "CHARGER_RUN_FB";
+END_REGION
+
+

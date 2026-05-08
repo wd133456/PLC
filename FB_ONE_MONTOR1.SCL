@@ -1,0 +1,464 @@
+
+   VAR_INPUT 
+      iSlaveAddr : UInt;   // 从站地址
+      iPosition : Int;   // H11.12目标位置
+      iSpeed : Int;   // H11.14
+      iAccDecTime : Int;   // H11.15
+      bStart : Bool;   // 启动
+      bStop : Bool;
+      bReadPos : Bool;
+      bHome : Bool;   // 回零
+      bEnable : Bool;   // 使能
+      bSV_ERR : Bool;
+      bJogPos : Bool;   // 正向点动
+      bJogRev : Bool;   // 反向点动
+   END_VAR
+
+   VAR_OUTPUT 
+      diActualPos : DInt;
+      iActSpeed : Int;
+      bInPosition : Bool;
+      bReadDone : Bool;
+      iSerCode : Word;   // 错误码
+      bSerAlar : Bool;   // 报警
+      bEnableDone : Bool;   // 使能完成
+      iHomeDone : Int;   // 回零完成
+   END_VAR
+
+   VAR_IN_OUT 
+      INI_MASTER {InstructionName := 'MB_MASTER'; LibVersion := '2.2'} : MB_MASTER;
+      ioStartStatus : Word;   // 上位机启动信号寄存器
+      ioStopStatus : Word;   // 上位机停止信号寄存器
+      ioEnable : Word;
+   END_VAR
+
+   VAR 
+      wSendBuf : Array[0..8] of Word;
+      diExtended { S7_SetPoint := 'True'} : DInt;   // 用于符号扩展，32 位
+      dwTemp : DWord;   // 用于位操作，无符号双字
+      iStep : Int;
+      iReturnStep : Int;
+      bMB_REQ : Bool;
+      dwMB_DataAddr : DWord;
+      uiMB_DataLen : UInt;
+      tDelay {InstructionName := 'TON_TIME'; LibVersion := '1.0'; S7_SetPoint := 'False'} : TON_TIME;
+      bStartLatch : Bool;
+      rtStart {InstructionName := 'R_TRIG'; LibVersion := '1.0'; S7_SetPoint := 'False'} : R_TRIG;
+      rtStop {InstructionName := 'R_TRIG'; LibVersion := '1.0'} : R_TRIG;
+      rtReset {InstructionName := 'R_TRIG'; LibVersion := '1.0'} : R_TRIG;
+      rtHome {InstructionName := 'R_TRIG'; LibVersion := '1.0'} : R_TRIG;
+      rtEnable {InstructionName := 'R_TRIG'; LibVersion := '1.0'} : R_TRIG;
+      bBusy : Bool;
+      bError : Bool;
+      bDone : Bool;
+      iStatus : Int;
+      MB_MODE : USInt;
+      ftEnable {InstructionName := 'F_TRIG'; LibVersion := '1.0'; S7_SetPoint := 'False'} : F_TRIG;
+      ftJogPos {InstructionName := 'F_TRIG'; LibVersion := '1.0'} : F_TRIG;
+      ftJogRev {InstructionName := 'F_TRIG'; LibVersion := '1.0'} : F_TRIG;
+      rtJogPos {InstructionName := 'R_TRIG'; LibVersion := '1.0'} : R_TRIG;
+      rtJogRev {InstructionName := 'R_TRIG'; LibVersion := '1.0'} : R_TRIG;
+      bEnableCmd : Bool;   // 锁存使能命令
+      bDisableCmd : Bool;   // 锁存去使能命令
+      bHomeCmd : Bool;   // 锁存回零命令
+      bStartCmd : Bool;   // 锁存启动命令
+      bStopCmd : Bool;   // 锁存停止命令
+      bJogPosCmd : Bool;   // 锁存正向点动
+      bJogRevCmd : Bool;   // 锁存反向点动
+      bJogPosRelease : Bool;   // 锁存正向点动松开
+      bJogRevRelease : Bool;   // 锁存反向点动松开
+      iHomeStat : Int;   // 内部回零状态(不对外)
+   END_VAR
+
+#INI_MASTER(
+            REQ := #bMB_REQ,
+            MB_ADDR := #iSlaveAddr,
+            MODE := #MB_MODE,
+            DATA_ADDR := #dwMB_DataAddr,
+            DATA_LEN := #uiMB_DataLen,
+            DATA_PTR := #wSendBuf
+); 
+
+#rtHome(CLK := #bHome);
+#rtEnable(CLK := #bEnable);
+#rtStart(CLK := #bStart);
+#ftEnable(CLK:=#bEnable);//使能下降沿
+#bSerAlar := #bSV_ERR;
+#rtJogPos(CLK := #bJogPos);
+#ftJogPos(CLK := #bJogPos);
+#rtJogRev(CLK := #bJogRev);
+#ftJogRev(CLK := #bJogRev);
+// 命令锁存（上升/下降沿到来时锁存，执行后由步骤内清除）
+// 这样即使扫描周期错过也不会丢失
+IF #rtEnable.Q THEN
+    #bEnableCmd := TRUE;
+    #bDisableCmd := FALSE;
+END_IF;
+IF #ftEnable.Q THEN
+    #bDisableCmd := TRUE;
+    #bEnableCmd := FALSE;
+END_IF;
+IF #rtHome.Q THEN
+    #bHomeCmd := TRUE;
+END_IF;
+IF #rtStart.Q THEN
+    #bStartCmd := TRUE;
+END_IF;
+IF #bStop THEN       // Stop电平触发，实时优先
+    #bStopCmd := TRUE;
+END_IF;
+// 点动：上升沿锁存"按下"，下降沿锁存"松开"
+IF #rtJogPos.Q THEN
+    #bJogPosCmd := TRUE;
+    #bJogPosRelease := FALSE;
+END_IF;
+IF #ftJogPos.Q THEN
+    #bJogPosRelease := TRUE;
+    #bJogPosCmd := FALSE;
+END_IF;
+IF #rtJogRev.Q THEN
+    #bJogRevCmd := TRUE;
+    #bJogRevRelease := FALSE;
+END_IF;
+IF #ftJogRev.Q THEN
+    #bJogRevRelease := TRUE;
+    #bJogRevCmd := FALSE;
+END_IF;
+
+CASE #iStep OF
+
+    0: // 优先级判断
+       #bMB_REQ := FALSE;
+        #bDone := FALSE;
+        IF #bStopCmd OR #bDisableCmd THEN
+            #bStopCmd := FALSE;
+            #bDisableCmd := FALSE;
+            #ioStopStatus := 0;
+            #ioEnable := 0;
+            #wSendBuf[0] := 0;
+            #iReturnStep := 100;
+            #iStep := 110;          // H31.00=0 
+        ELSIF #bSV_ERR THEN
+            IF #bJogPosCmd THEN
+                #bJogPosCmd := FALSE;
+                #wSendBuf[0] := 129;
+                #dwMB_DataAddr := "DB_Process"."H31.00Addr";
+                #uiMB_DataLen := 1;
+                #MB_MODE := 1;
+                #iReturnStep := 5;
+                #iStep := 800;
+            ELSIF #bJogPosRelease THEN
+                #bJogPosRelease := FALSE;
+                #wSendBuf[0] := 1;
+                #iReturnStep := 100;
+                #iStep := 110;
+            ELSIF #bJogRevCmd THEN
+                #bJogRevCmd := FALSE;
+                #wSendBuf[0] := 257;
+                #dwMB_DataAddr := "DB_Process"."H31.00Addr";
+                #uiMB_DataLen := 1;
+                #MB_MODE := 1;
+                #iReturnStep := 5;
+                #iStep := 800;
+            ELSIF #bJogRevRelease THEN
+                #bJogRevRelease := FALSE;
+                #wSendBuf[0] := 1;
+                #iReturnStep := 100;
+                #iStep := 110;
+            ELSE
+                // 报警且无命令：触发一次读取
+                #iStep := 5;
+            END_IF;
+        ELSIF #bHomeCmd THEN
+            #bHomeCmd := FALSE;
+            #iHomeDone := 1;
+            #wSendBuf[0] := 1;      // 发送使能
+            #iReturnStep := 120;    // 跳转到中间步骤准备写65
+            #dwMB_DataAddr := "DB_Process"."H31.00Addr";
+            #uiMB_DataLen := 1;
+            #MB_MODE := 1;
+            #iStep := 800;
+        ELSIF #bEnableCmd THEN
+            #bEnableCmd := FALSE;
+            #wSendBuf[0] := 1;
+            #iReturnStep := 100;
+            #iStep := 110;     // H31.00=1 使能
+        ELSIF #bStartCmd THEN
+            #bStartCmd := FALSE;
+            #bDone := FALSE;
+            #bBusy := TRUE;
+            #iStatus := 1;
+            #ioStartStatus := 0;
+            #iStep := 10;
+        ELSIF #bJogPosCmd THEN
+            #bJogPosCmd := FALSE;
+            #wSendBuf[0] := 129;
+            #dwMB_DataAddr := "DB_Process"."H31.00Addr";
+            #uiMB_DataLen := 1;
+            #MB_MODE := 1;
+            #iReturnStep := 0;
+            #iStep := 800;
+            //正向点动松开
+        ELSIF #bJogPosRelease THEN
+            #bJogPosRelease := FALSE;
+            #wSendBuf[0] := 1;
+            #iReturnStep := 100;
+            #iStep := 110;
+            // 反向点动按下
+        ELSIF #bJogRevCmd THEN
+            #bJogRevCmd := FALSE;
+            #wSendBuf[0] := 257;
+            #dwMB_DataAddr := "DB_Process"."H31.00Addr";
+            #uiMB_DataLen := 1;
+            #MB_MODE := 1;
+            #iReturnStep := 0;
+            #iStep := 800;
+            //  反向点动松开
+        ELSIF #bJogRevRelease THEN
+            #bJogRevRelease := FALSE;
+            #wSendBuf[0] := 1;
+            #iReturnStep := 100;
+            #iStep := 110;
+            // 读取状态（后台轮询触发）
+        ELSIF #bReadPos THEN
+            #bReadDone := FALSE;
+            #bBusy := TRUE;
+            #iStep := 5;
+        END_IF;
+           
+    5: // 读取 H17.32 
+        #MB_MODE := 0;
+        #dwMB_DataAddr := "DB_Process"."H17.32Addr";
+        #uiMB_DataLen := 1;
+        #iReturnStep := 6;
+        #iStep := 800;
+    6: // 解析状态字
+        //#bReady := #wSendBuf[0].%X0; // bit 0: 伺服准备好
+        #bEnableDone := #wSendBuf[0].%X1; // bit 1: 使能完成
+        IF #wSendBuf[0].%X2 THEN
+            #iHomeDone := 2;    // bit 2 为 1：已回零 
+        ELSIF #iHomeDone <> 1 THEN
+            #iHomeDone := 0;    // bit 2 为 0 且当前不在回零过程中：无零位
+        END_IF;
+        #iStep := 7;
+    7: // 读取 H0B.00 (速度) 和 H0B.07 (位置)
+        #MB_MODE := 0;
+        #dwMB_DataAddr := "DB_Process"."H0B.00Addr";
+        #uiMB_DataLen := 1; // 速度
+        #iReturnStep := 8;
+        #iStep := 800;
+    8:
+        #iActSpeed := WORD_TO_INT(#wSendBuf[0]);
+        #dwMB_DataAddr := "DB_Process"."H0B.07Addr";
+        #uiMB_DataLen := 2; // 位置
+        #iReturnStep := 9;
+        #iStep := 800;
+    9:
+        #diActualPos := DWORD_TO_DINT(SHL(IN := WORD_TO_DWORD(#wSendBuf[0]), N := 16)
+                                      OR WORD_TO_DWORD(#wSendBuf[1]));
+        // 读取 H0B.34 (故障码
+        #dwMB_DataAddr := "DB_Process"."H0B.34Addr";
+        #uiMB_DataLen := 1;
+        #iReturnStep := 101; // 读取结束，跳到 Done
+        #iStep := 800;
+    101:
+        #iSerCode := #wSendBuf[0]; // 存入故障码
+        #bReadDone := TRUE;   // 明确置位读完成
+        #bBusy := FALSE;      // 释放忙标志
+        #iStep := 0;
+  
+        
+        // --------------------------------------------------
+        // 10: 写速度 H11.14
+        // --------------------------------------------------
+    10:
+        #wSendBuf[0] := INT_TO_WORD(#iSpeed);
+        #dwMB_DataAddr := "DB_Process"."H11.14Addr";
+        #uiMB_DataLen := 1;
+        #MB_MODE := 1;
+        #iReturnStep := 20;
+        #iStep := 800;
+        
+        // --------------------------------------------------
+        // 20: 写加减速 H11.15
+        // --------------------------------------------------
+    20:
+        #wSendBuf[0] := INT_TO_WORD(#iAccDecTime);
+        #dwMB_DataAddr := "DB_Process"."H11.15Addr";   // H11.15 Modbus地址(1基)
+        #uiMB_DataLen := 1;
+        #MB_MODE := 1;
+        #iReturnStep := 30;
+        #iStep := 800;
+        
+        // --------------------------------------------------
+        // 30: 写位置 H11.12 (32位=2个寄存器)
+        // --------------------------------------------------
+    30:
+        #diExtended := INT_TO_DINT(#iPosition);
+        #dwTemp := DINT_TO_DWORD(#diExtended);
+        #wSendBuf[0] := DWORD_TO_WORD(SHR(IN := #dwTemp, N := 16));
+        #wSendBuf[1] := DWORD_TO_WORD(#dwTemp AND DWORD#16#0000FFFF);
+        #dwMB_DataAddr := "DB_Process"."H11.12Addr";   // H11.12 Modbus地址(1基)
+        #uiMB_DataLen := 2;
+        #MB_MODE := 1;
+        #iReturnStep := 40;
+        #iStep := 800;
+        
+        // --------------------------------------------------
+        // 40: 写 H31.00 = 1 (使能，清除触发)
+        // --------------------------------------------------
+    40:
+        #wSendBuf[0] := 16#0001;
+        #dwMB_DataAddr := "DB_Process"."H31.00Addr";   // H31.00 Modbus地址(1基)
+        #uiMB_DataLen := 1;
+        #MB_MODE := 1;
+        #iReturnStep := 50;
+        #iStep := 800;
+        
+        // --------------------------------------------------
+        // 50: 延时50ms 等待使能稳定
+        // --------------------------------------------------
+    50:
+        #tDelay(IN := TRUE,PT := T#50MS);
+        IF #tDelay.Q THEN
+            #tDelay(IN := FALSE,PT := T#50MS);
+            #iStep := 60;
+        END_IF;
+        
+        // --------------------------------------------------
+        // 60: 写 H31.00 = 3 (使能+触发运动)
+        // --------------------------------------------------
+    60:
+        #wSendBuf[0] := 16#0003;
+        #dwMB_DataAddr := "DB_Process"."H31.00Addr";
+        #uiMB_DataLen := 1;
+        #MB_MODE := 1;
+        #iReturnStep := 70;
+        #iStep := 800;
+        
+    70: // 读取当前绝对位置 H0B.07 
+        IF #bStop THEN // 运动中随时捕捉停止信号
+            #ioStopStatus := 0;
+            #ioEnable := 0;
+            #wSendBuf[0] := 16#0000;
+            #iReturnStep := 100;
+            #iStep := 110;
+            RETURN;
+        END_IF;
+        #MB_MODE := 0;
+        #dwMB_DataAddr := "DB_Process"."H0B.07Addr";
+        #uiMB_DataLen := 2;
+        #iReturnStep := 80;
+        #iStep := 800;
+        
+    80: // 判定是否到位
+        // 合并高低位数据
+        #diActualPos := DWORD_TO_DINT(SHL(IN := WORD_TO_DWORD(#wSendBuf[0]), N := 16)
+                                      OR WORD_TO_DWORD(#wSendBuf[1]));
+        
+        IF #bStop THEN // 循环判定中也能抢占停止
+            #ioStopStatus := 0;
+            #ioEnable := 0;
+            #wSendBuf[0] := 16#0000;
+            #iReturnStep := 100;
+            #iStep := 110;
+        ELSIF ABS(DINT_TO_INT(#diActualPos) - #iPosition) <= 10 THEN
+            #bInPosition := TRUE;
+            #iStep := 90; // 成功跳转
+        ELSE
+            #bInPosition := FALSE;
+            #iStep := 81;  // 循环读取，直到到位
+        END_IF;
+    81:
+     // 读取 H0B.00 (速度)
+        #MB_MODE := 0;
+        #dwMB_DataAddr := "DB_Process"."H0B.00Addr";
+        #uiMB_DataLen := 1; // 速度
+        #iReturnStep := 82;
+        #iStep := 800;
+    
+    82:
+        #iActSpeed := WORD_TO_INT(#wSendBuf[0]);
+        #iStep := 70;
+
+        // --------------------------------------------------
+        // 90: 写 H31.00 = 1 清除PTRG触发位
+        // --------------------------------------------------
+    90:
+        #wSendBuf[0] := 16#0001;
+        #dwMB_DataAddr := "DB_Process"."H31.00Addr";
+        #uiMB_DataLen := 1;
+        #MB_MODE := 1;
+        #iReturnStep := 100;
+        #iStep := 800;
+    120:
+        #tDelay(IN := TRUE,PT := T#80MS);
+        IF #tDelay.Q THEN
+            #tDelay(IN := FALSE,PT := T#80MS);
+            #wSendBuf[0] := 65;     // 发送回零
+            #iReturnStep := 5;      // 写完后跳转到 Step 5 读取状态确认
+            #iStep := 110;
+        END_IF;
+    110: // 快捷写控制字 H31.00
+        #dwMB_DataAddr := "DB_Process"."H31.00Addr";
+        #uiMB_DataLen := 1;
+        #MB_MODE := 1;
+        #iStep := 800;
+    
+        // --------------------------------------------------
+        // 100: 完成
+        // --------------------------------------------------
+    100:
+        #bDone := TRUE;
+        #bBusy := FALSE;
+        #bStartLatch := FALSE; // 完整保留复位逻辑
+        #iStatus := 100;
+        #iStep := 0; // 回到空闲等待
+        
+        
+        // ==================================================
+        // 800: 发起MB请求
+        // ==================================================
+    800:
+        #bMB_REQ := FALSE;          // 先清零，让MB_MASTER复位
+        #iStep := 801;
+        
+    801:
+        #bMB_REQ := TRUE;           // 置位触发请求
+        #iStep := 802;
+        
+        // ==================================================
+        // 802: 等待MB_MASTER响应
+        // ==================================================
+    802:
+        IF #INI_MASTER.DONE OR NOT #INI_MASTER.BUSY THEN
+            #bMB_REQ := FALSE;
+            IF #bStop AND (#iReturnStep = 80 OR #iReturnStep = 70) THEN
+                #iReturnStep := 110; // 通讯结束后强制改变去向，去写 H31.00=0
+            END_IF;
+            #iStep := 810;        // 进入冷却
+        END_IF;
+        // BUSY时停留等待
+        
+        // ==================================================
+        // 810: 总线冷却20ms
+        // ==================================================
+    810:
+        #tDelay(IN := TRUE,PT := T#20MS);
+        IF #tDelay.Q THEN
+            #tDelay(IN := FALSE,PT := T#20MS);
+            #iStep := #iReturnStep; // 返回业务步骤
+        END_IF;
+        
+        // ==================================================
+        // 900: 错误处理
+        // ==================================================
+    900:
+        #bError := TRUE;
+        #bBusy := FALSE;
+        #bStartLatch := FALSE;
+        #bMB_REQ := FALSE;
+        #iStatus := -1;
+        // 等待 bReset 上升沿（顶部处理）
+        
+END_CASE;

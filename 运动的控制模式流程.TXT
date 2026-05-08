@@ -1,0 +1,31 @@
+3.H11.12是电机第一段的位移寄存器地址，H11.14是电机第一段的速度寄存器地址，H11.15是电机第一段的第一段的加减速度时间寄存器地址。
+4.H31.00是控制电机寄存器地址。H31.00的对应位为，bit0伺服使能，bit1多段位移指令使能，bit2-bit5是切换多段位移的指令，bit6原点复归使能，bit7正向点动，bit8反向点动。H31.00=0电机去使能；H31.00=1电机使能；H31.00=3电机按照多段位移的第一段位移速度加减速度时间运动 ；H31.00=257反向点动；H31.00=129正向点动。
+H17.32,bit0伺服准备好，bit1使能完成，bit2原点回零完成，H0B.34当前故障码
+5.需要完善app控制的功能。已经在APP交互FC块里面编写了交互的代码。说明如下：三电机大体相同，以m1为例，
+"DB_Process".M1_ENABLED := ("MODBUS_TCP".data[130] <> 0);上位机写入data[130]=1，M1使能。对应动作为：将H31.00=1，q0.0=1.
+"DB_Process".M1_STABLED := ("MODBUS_TCP".data[131] <> 0);上位机写入data[131]=1，M1松开抱闸。对应动作为：q0.0=1.
+"DB_Process".M1_TO_0 := ("MODBUS_TCP".data[132] <> 0);上位机写入data[132]=1，M1开始回零动作。对应动作为：先将H31.00=1,将H31.00=65.并将data[132]清零。
+"DB_Process".M1_RESET_ALARM := ("MODBUS_TCP".data[133] <> 0);上位机写入data[133]=1，M1开始报警复位动作。对应动作为：将q0.3置1，再置0。并将data[133]清零
+"DB_Process".M1_TargetPos := WORD_TO_INT("MODBUS_TCP".data[134]);已经在FB_ONE_MONTOR里完成
+"DB_Process".M1_TargetSpeed := WORD_TO_INT("MODBUS_TCP".data[135]);已经在FB_ONE_MONTOR里完成
+"DB_Process".M1_AccDecTime := WORD_TO_INT("MODBUS_TCP".data[136]);已经在FB_ONE_MONTOR里完成
+"DB_Process".M1_StartCmd := ("MODBUS_TCP".data[137] <> 0);
+"DB_Process".M1_Stop := ("MODBUS_TCP".data[138] <> 0);已经在FB_ONE_MONTOR里完成，将H31.00=0.
+
+"DB_Process".DOOR_CMD := ("MODBUS_TCP".data[152] <> 0);上位机写入data[152] =1，将q0.7=1.data[152] =0的时候q1.0=1.要互锁。
+"DB_Process".DOOR_STOP := ("MODBUS_TCP".data[153] <> 0);上位机写入data[153] =1，将q2.2=1.并将data[153]清零。
+"DB_Process".CHARFE_CMD := ("MODBUS_TCP".data[154] <> 0);上位机写入data[154] =1，将q0.=1
+"DB_Process".CHARGE_STS:=WORD_TO_INT("MODBUS_TCP".data[155]);
+下面是plc写，app读取的
+"MODBUS_TCP".data[30] := DINT_TO_WORD("DB_Process".M1_ActPos);在电机启动之前，读取当前的位置。已经在FB_ONE_MONTOR里完成
+"MODBUS_TCP".data[31] := INT_TO_WORD("DB_Process".M1_ActSpeed);在电机启动之前，读取当前的速度。已经在FB_ONE_MONTOR里完成
+"MODBUS_TCP".data[32].%X0 := "DB_Process".M1At0;M1在原点就置1.
+"MODBUS_TCP".data[33].%X0 := "DB_Process".M1AtPos;M1在目标位置点就置1.
+"MODBUS_TCP".data[34].%X0 := "DB_Process".M1SerAlar;i2.5=1，就置1
+"MODBUS_TCP".data[35] := "DB_Process".M1SerCode;读取H0B.34
+"MODBUS_TCP".data[36].%X0 := "DB_Process".M1Enable;H17.36=1，就置1
+"MODBUS_TCP".data[37].%X0 := "DB_Process".M1Stable;i1.1=1时，置1
+"MODBUS_TCP".data[38] := INT_TO_WORD("DB_Process".M1Look_0);H17.38=1时，M1Look_0=2.M1_TO_0=1时，M1Look_0=1，默认=0
+
+"MODBUS_TCP".data[51] := INT_TO_WORD( "DB_Process".DoorStat);I1.4=1且I1.5=0，DoorStat=1.I1.4=0且I1.5=1，DoorStat=0.I1.4=0且I1.5=0，DoorStat=2
+"MODBUS_TCP".data[52].%X0 := "DB_Process".ChargeStat;当i2.0=0时，ChargeStat=0.当i2.0=1时，ChargeStat=1.
