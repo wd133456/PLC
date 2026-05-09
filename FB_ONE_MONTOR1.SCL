@@ -23,6 +23,10 @@
       bSerAlar : Bool;   // 报警
       bEnableDone : Bool;   // 使能完成
       iHomeDone : Int;   // 回零完成
+      bBusy : Bool;
+      bError : Bool;
+      bDone : Bool;
+      iStatus : Int;
    END_VAR
 
    VAR_IN_OUT 
@@ -38,20 +42,18 @@
       dwTemp : DWord;   // 用于位操作，无符号双字
       iStep : Int;
       iReturnStep : Int;
-      bMB_REQ : Bool;
+       bMB_REQ : Bool;
+       bMBSeenBusy : Bool;
       dwMB_DataAddr : DWord;
       uiMB_DataLen : UInt;
       tDelay {InstructionName := 'TON_TIME'; LibVersion := '1.0'; S7_SetPoint := 'False'} : TON_TIME;
+      tMBTimeout {InstructionName := 'TON_TIME'; LibVersion := '1.0'; S7_SetPoint := 'False'} : TON_TIME;
       bStartLatch : Bool;
       rtStart {InstructionName := 'R_TRIG'; LibVersion := '1.0'; S7_SetPoint := 'False'} : R_TRIG;
       rtStop {InstructionName := 'R_TRIG'; LibVersion := '1.0'} : R_TRIG;
       rtReset {InstructionName := 'R_TRIG'; LibVersion := '1.0'} : R_TRIG;
       rtHome {InstructionName := 'R_TRIG'; LibVersion := '1.0'} : R_TRIG;
       rtEnable {InstructionName := 'R_TRIG'; LibVersion := '1.0'} : R_TRIG;
-      bBusy : Bool;
-      bError : Bool;
-      bDone : Bool;
-      iStatus : Int;
       MB_MODE : USInt;
       ftEnable {InstructionName := 'F_TRIG'; LibVersion := '1.0'; S7_SetPoint := 'False'} : F_TRIG;
       ftJogPos {InstructionName := 'F_TRIG'; LibVersion := '1.0'} : F_TRIG;
@@ -78,7 +80,6 @@
             DATA_LEN := #uiMB_DataLen,
             DATA_PTR := #wSendBuf
 ); 
-
 #rtHome(CLK := #bHome);
 #rtEnable(CLK := #bEnable);
 #rtStart(CLK := #bStart);
@@ -136,7 +137,6 @@ CASE #iStep OF
             #ioStopStatus := 0;
             #ioEnable := 0;
             #wSendBuf[0] := 0;
-            #iReturnStep := 100;
             #iStep := 110;          // H31.00=0 
         ELSIF #bSV_ERR THEN
             IF #bJogPosCmd THEN
@@ -150,7 +150,6 @@ CASE #iStep OF
             ELSIF #bJogPosRelease THEN
                 #bJogPosRelease := FALSE;
                 #wSendBuf[0] := 1;
-                #iReturnStep := 100;
                 #iStep := 110;
             ELSIF #bJogRevCmd THEN
                 #bJogRevCmd := FALSE;
@@ -163,7 +162,6 @@ CASE #iStep OF
             ELSIF #bJogRevRelease THEN
                 #bJogRevRelease := FALSE;
                 #wSendBuf[0] := 1;
-                #iReturnStep := 100;
                 #iStep := 110;
             ELSE
                 // 报警且无命令：触发一次读取
@@ -181,8 +179,11 @@ CASE #iStep OF
         ELSIF #bEnableCmd THEN
             #bEnableCmd := FALSE;
             #wSendBuf[0] := 1;
+            #dwMB_DataAddr := "DB_Process"."H31.00Addr";
+            #uiMB_DataLen := 1;
+            #MB_MODE := 1;
             #iReturnStep := 100;
-            #iStep := 110;     // H31.00=1 使能
+            #iStep := 800;
         ELSIF #bStartCmd THEN
             #bStartCmd := FALSE;
             #bDone := FALSE;
@@ -196,13 +197,12 @@ CASE #iStep OF
             #dwMB_DataAddr := "DB_Process"."H31.00Addr";
             #uiMB_DataLen := 1;
             #MB_MODE := 1;
-            #iReturnStep := 0;
+            #iReturnStep := 100;
             #iStep := 800;
             //正向点动松开
         ELSIF #bJogPosRelease THEN
             #bJogPosRelease := FALSE;
             #wSendBuf[0] := 1;
-            #iReturnStep := 100;
             #iStep := 110;
             // 反向点动按下
         ELSIF #bJogRevCmd THEN
@@ -211,13 +211,12 @@ CASE #iStep OF
             #dwMB_DataAddr := "DB_Process"."H31.00Addr";
             #uiMB_DataLen := 1;
             #MB_MODE := 1;
-            #iReturnStep := 0;
+            #iReturnStep := 100;
             #iStep := 800;
             //  反向点动松开
         ELSIF #bJogRevRelease THEN
             #bJogRevRelease := FALSE;
             #wSendBuf[0] := 1;
-            #iReturnStep := 100;
             #iStep := 110;
             // 读取状态（后台轮询触发）
         ELSIF #bReadPos THEN
@@ -341,7 +340,6 @@ CASE #iStep OF
             #ioStopStatus := 0;
             #ioEnable := 0;
             #wSendBuf[0] := 16#0000;
-            #iReturnStep := 100;
             #iStep := 110;
             RETURN;
         END_IF;
@@ -360,7 +358,6 @@ CASE #iStep OF
             #ioStopStatus := 0;
             #ioEnable := 0;
             #wSendBuf[0] := 16#0000;
-            #iReturnStep := 100;
             #iStep := 110;
         ELSIF ABS(DINT_TO_INT(#diActualPos) - #iPosition) <= 10 THEN
             #bInPosition := TRUE;
@@ -403,6 +400,7 @@ CASE #iStep OF
         #dwMB_DataAddr := "DB_Process"."H31.00Addr";
         #uiMB_DataLen := 1;
         #MB_MODE := 1;
+        #iReturnStep := 5;
         #iStep := 800;
     
         // --------------------------------------------------

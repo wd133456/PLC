@@ -1,16 +1,18 @@
 DATA_BLOCK "DB_Process"
-{ S7_Optimized_Access := 'FALSE' }
+{ S7_Optimized_Access := 'TRUE' }
 VERSION : 0.1
 NON_RETAIN
-   STRUCT 
+   VAR 
       "H31.00Addr" : UDInt;   // 给定虚拟DI设定寄存器地址
       "H11.12Addr" : UDInt;   // 移动位移地址
       "H11.14Addr" : UDInt;   // 运行速度
       "H11.15Addr" : UDInt;   // 加减速时间
       "H0B.07Addr" : UDInt;   // 当前的绝对位置
       "H0B.00Addr" : UDInt;   // 实际电机转速
-      "H17.34Addr" : UDInt;
+      "H17.32Addr" : UDInt;   // VDO的状态
       "H0B.34Addr" : UDInt;   // 故障码
+   END_VAR
+   VAR RETAIN
       加速度X阈值 { S7_SetPoint := 'True'} : Int;   // m/s²
       加速度Y阈值 { S7_SetPoint := 'True'} : Int;   // m/s²
       加速度Z阈值 { S7_SetPoint := 'True'} : Int;   // m/s²
@@ -23,6 +25,8 @@ NON_RETAIN
       温度上限 { S7_SetPoint := 'True'} : Int;   // ℃
       温度下限 { S7_SetPoint := 'True'} : Int;   // ℃
       湿度上限 { S7_SetPoint := 'True'} : Int;   // %RH
+   END_VAR
+   VAR 
       M1_StationID : UInt;
       M1_TargetPos : Int;   // 目标位置
       M1_TargetSpeed : Int;   // 速度
@@ -53,31 +57,29 @@ NON_RETAIN
       M1_ErrorCode : Word;
       M2_ErrorCode : Word;
       M3_ErrorCode : Word;
-      AutoStart : Bool;   // 顺序启动按钮
       M1_ActPos : DInt;   // 实际位置
       M2_ActPos : DInt;
       M3_ActPos : DInt;
       M1_ActSpeed : Int;   // 实际速度
       M2_ActSpeed : Int;
       M3_ActSpeed : Int;
-      AutoDone : Bool;
       ACTUALPOS : DInt;
-      M1AtPos : Bool;   // 松开位置
-      M1At0 : Bool;   // 夹紧位置
+      M1AtHigh : Bool;   // 在最高位置
+      M1AtLow : Bool;   // 在最低位置位置
       M1SerAlar : Bool;   // 伺服报警
       M1SerCode : Word;   // 伺服报警错误码
       M1Enable : Bool;   // 是否使能
       M1Stable : Bool;   // 抱闸是否松开
       M1Look_0 : Int;   // 回零状态0无零位、1回零中、2已回零
-      M2AtPos : Bool;   // 松开位置
+      M2AtOpen : Bool;   // 松开位置
       M2SerAlar : Bool;   // 伺服报警
-      M2At0 : Bool;   // 夹紧位置
+      M2AtClaw : Bool;   // 夹紧位置
       M2SerCode : Word;   // 伺服报警错误码
       M2Enable : Bool;   // 是否使能
       M2Stable : Bool;   // 抱闸是否松开
       M2Look_0 : Int;   // 回零状态0无零位、1回零中、2已回零
-      M3AtPos : Bool;   // 松开位置
-      M3At0 : Bool;   // 夹紧位置
+      M3AtOpen : Bool;   // 松开位置
+      M3AtClaw : Bool;   // 夹紧位置
       M3SerAlar : Bool;   // 伺服报警
       M3SerCode : Word;   // 伺服报警错误码
       M3Enable : Bool;   // 是否使能
@@ -101,7 +103,23 @@ NON_RETAIN
       DOOR_STOP : Bool;   // 舱门停止运动
       CHARFE_CMD : Bool;   // 充电器控制
       CHARGE_STS : Int;   // 0未充电、1充电中、2已充满
-   END_STRUCT;
+      M1_JOG_POS : Bool;   // 0不动，1运动。按下为1，松手为0
+      M1_JOG_REV : Bool;   // 0不动，1运动。按下为1，松手为0
+      M2_JOG_POS : Bool;   // 0不动，1运动。按下为1，松手为0
+      M2_JOG_REV : Bool;   // 0不动，1运动。按下为1，松手为0
+      M3_JOG_POS : Bool;   // 0不动，1运动。按下为1，松手为0
+      M3_JOG_REV : Bool;   // 0不动，1运动。按下为1，松手为0
+      WaitM3_Clamp : Bool;   // 等待M3到位
+      WaitM2_Open : Bool;   // 等待M2张开到位
+   END_VAR
+   VAR RETAIN
+      M1_MaxPos : Word;
+      M1_MinPos : Word;
+      M2_ClampPos : Word;
+      M2_OpenPos : Word;
+      M3_ClampPos : Word;
+      M3_OpenPos : Word;
+   END_VAR
 
 
 BEGIN
@@ -111,7 +129,7 @@ BEGIN
    "H11.15Addr" := 44368;
    "H0B.07Addr" := 42824;
    "H0B.00Addr" := 42817;
-   "H17.34Addr" := 45923;
+   "H17.32Addr" := 45921;
    "H0B.34Addr" := 42851;
    加速度X阈值 := 10;
    加速度Y阈值 := 10;
@@ -137,6 +155,12 @@ BEGIN
    M3_TargetSpeed := 100;
    M3_AccDecTime := 200;
    M3_StartCmd := false;
+   M1_MaxPos := 16#445C;
+   M1_MinPos := 16#FD44;
+   M2_ClampPos := 16#2EE0;
+   M2_OpenPos := 16#F63C;
+   M3_ClampPos := 16#38A4;
+   M3_OpenPos := 16#F254;
 
 END_DATA_BLOCK
 

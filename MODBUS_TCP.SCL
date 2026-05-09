@@ -3,7 +3,7 @@ DATA_BLOCK "MODBUS_TCP"
 VERSION : 0.1
 NON_RETAIN
    STRUCT 
-      data : Array[0..159] of Word;   // Modbus保持寄存器统一缓冲区
+      data : Array[0..259] of Word;   // Modbus保持寄存器统一缓冲区
    END_STRUCT;
 
 

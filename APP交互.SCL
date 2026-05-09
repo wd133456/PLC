@@ -1,113 +1,154 @@
-FUNCTION "APP交互" : Void
-{ S7_Optimized_Access := 'TRUE' }
-VERSION : 0.1
-   VAR_TEMP 
-      tStatus : Word;   // 构建SYS_STATUS位域
-      tFaultCode : Word;
-   END_VAR
+//(PLC写，APP读)
+"MODBUS_TCP".data[10] := DINT_TO_WORD("DB_Process".M2_ActPos);
+"MODBUS_TCP".data[11] := INT_TO_WORD("DB_Process".M2_ActSpeed);
+"MODBUS_TCP".data[12].%X0 := "DB_Process".M2AtClaw;
+"MODBUS_TCP".data[13].%X0 := "DB_Process".M2AtOpen;
+"MODBUS_TCP".data[14].%X0 := "DB_Process".M2SerAlar;
+"MODBUS_TCP".data[15] := "DB_Process".M2SerCode;
+"MODBUS_TCP".data[16].%X0 := "DB_Process".M2Enable;
+"MODBUS_TCP".data[17].%X0 := "DB_Process".M2Stable;
+"MODBUS_TCP".data[18] := INT_TO_WORD( "DB_Process".M2Look_0);
+
+"MODBUS_TCP".data[20] := DINT_TO_WORD("DB_Process".M3_ActPos);
+"MODBUS_TCP".data[21] := INT_TO_WORD("DB_Process".M3_ActSpeed);
+"MODBUS_TCP".data[22].%X0 := "DB_Process".M3AtClaw;
+"MODBUS_TCP".data[23].%X0 := "DB_Process".M3AtOpen;
+"MODBUS_TCP".data[24].%X0 := "DB_Process".M3SerAlar;
+"MODBUS_TCP".data[25] := "DB_Process".M3SerCode;
+"MODBUS_TCP".data[26].%X0 := "DB_Process".M3Enable;
+"MODBUS_TCP".data[27].%X0 := "DB_Process".M3Stable;
+"MODBUS_TCP".data[28] := INT_TO_WORD("DB_Process".M3Look_0);
+
+"MODBUS_TCP".data[30] := DINT_TO_WORD("DB_Process".M1_ActPos);
+"MODBUS_TCP".data[31] := INT_TO_WORD("DB_Process".M1_ActSpeed);
+"MODBUS_TCP".data[32].%X0 := "DB_Process".M1AtLow;
+"MODBUS_TCP".data[33].%X0 := "DB_Process".M1AtHigh;
+"MODBUS_TCP".data[34].%X0 := "DB_Process".M1SerAlar;
+"MODBUS_TCP".data[35] := "DB_Process".M1SerCode;
+"MODBUS_TCP".data[36].%X0 := "DB_Process".M1Enable;
+"MODBUS_TCP".data[37].%X0 := "DB_Process".M1Stable;
+"MODBUS_TCP".data[38] := INT_TO_WORD("DB_Process".M1Look_0);
+
+"MODBUS_TCP".data[40] := INT_TO_WORD("传感器读取数据".温度值);
+"MODBUS_TCP".data[41] := INT_TO_WORD("传感器读取数据".湿度值);
+"MODBUS_TCP".data[42] := INT_TO_WORD("传感器读取数据".角度实际数据[0]);
+"MODBUS_TCP".data[43] := INT_TO_WORD("传感器读取数据".角度实际数据[1]);
+"MODBUS_TCP".data[44] := INT_TO_WORD("传感器读取数据".角度实际数据[2]);
+"MODBUS_TCP".data[45] := INT_TO_WORD("传感器读取数据".角速度实际数据[0]);
+"MODBUS_TCP".data[46] := INT_TO_WORD("传感器读取数据".角速度实际数据[1]);
+"MODBUS_TCP".data[47] := INT_TO_WORD("传感器读取数据".角速度实际数据[2]);
+"MODBUS_TCP".data[48] := INT_TO_WORD("传感器读取数据".加速度实际数据[0]);
+"MODBUS_TCP".data[49] := INT_TO_WORD("传感器读取数据".加速度实际数据[1]);
+"MODBUS_TCP".data[50] := INT_TO_WORD("传感器读取数据".加速度实际数据[2]);
+
+"MODBUS_TCP".data[51] := INT_TO_WORD( "DB_Process".DoorStat);
+"MODBUS_TCP".data[52].%X0 := "DB_Process".ChargeStat;
 
 
-BEGIN
-	//(PLC写，APP读)
-	"MODBUS_TCP".data[10] := DINT_TO_WORD("DB_Process".M2_ActPos);
-	"MODBUS_TCP".data[11] := INT_TO_WORD("DB_Process".M2_ActSpeed);
-	"MODBUS_TCP".data[12].%X0 := "DB_Process".M2At0;
-	"MODBUS_TCP".data[13].%X0 := "DB_Process".M2AtPos;
-	"MODBUS_TCP".data[14].%X0 := "DB_Process".M2SerAlar;
-	"MODBUS_TCP".data[15] := "DB_Process".M2SerCode;
-	"MODBUS_TCP".data[16].%X0 := "DB_Process".M2Enable;
-	"MODBUS_TCP".data[17].%X0 := "DB_Process".M2Stable;
-	"MODBUS_TCP".data[18] := INT_TO_WORD( "DB_Process".M2Look_0);
-	
-	"MODBUS_TCP".data[20] := DINT_TO_WORD("DB_Process".M3_ActPos);
-	"MODBUS_TCP".data[21] := INT_TO_WORD("DB_Process".M3_ActSpeed);
-	"MODBUS_TCP".data[22].%X0 := "DB_Process".M3At0;
-	"MODBUS_TCP".data[23].%X0 := "DB_Process".M3AtPos;
-	"MODBUS_TCP".data[24].%X0 := "DB_Process".M3SerAlar;
-	"MODBUS_TCP".data[25] := "DB_Process".M3SerCode;
-	"MODBUS_TCP".data[26].%X0 := "DB_Process".M3Enable;
-	"MODBUS_TCP".data[27].%X0 := "DB_Process".M3Stable;
-	"MODBUS_TCP".data[28] := INT_TO_WORD("DB_Process".M3Look_0);
-	
-	"MODBUS_TCP".data[30] := DINT_TO_WORD("DB_Process".M1_ActPos);
-	"MODBUS_TCP".data[31] := INT_TO_WORD("DB_Process".M1_ActSpeed);
-	"MODBUS_TCP".data[32].%X0 := "DB_Process".M1At0;
-	"MODBUS_TCP".data[33].%X0 := "DB_Process".M1AtPos;
-	"MODBUS_TCP".data[34].%X0 := "DB_Process".M1SerAlar;
-	"MODBUS_TCP".data[35] := "DB_Process".M1SerCode;
-	"MODBUS_TCP".data[36].%X0 := "DB_Process".M1Enable;
-	"MODBUS_TCP".data[37].%X0 := "DB_Process".M1Stable;
-	"MODBUS_TCP".data[38] := INT_TO_WORD("DB_Process".M1Look_0);
-	
-	"MODBUS_TCP".data[40] := INT_TO_WORD("传感器读取数据".温度值);
-	"MODBUS_TCP".data[41] := INT_TO_WORD("传感器读取数据".湿度值);
-	"MODBUS_TCP".data[42] := INT_TO_WORD("传感器读取数据".角度实际数据[0]);
-	"MODBUS_TCP".data[43] := INT_TO_WORD("传感器读取数据".角度实际数据[1]);
-	"MODBUS_TCP".data[44] := INT_TO_WORD("传感器读取数据".角度实际数据[2]);
-	"MODBUS_TCP".data[45] := INT_TO_WORD("传感器读取数据".角速度实际数据[0]);
-	"MODBUS_TCP".data[46] := INT_TO_WORD("传感器读取数据".角速度实际数据[1]);
-	"MODBUS_TCP".data[47] := INT_TO_WORD("传感器读取数据".角速度实际数据[2]);
-	"MODBUS_TCP".data[48] := INT_TO_WORD("传感器读取数据".加速度实际数据[0]);
-	"MODBUS_TCP".data[49] := INT_TO_WORD("传感器读取数据".加速度实际数据[1]);
-	"MODBUS_TCP".data[50] := INT_TO_WORD("传感器读取数据".加速度实际数据[2]);
-	
-	"MODBUS_TCP".data[51] := INT_TO_WORD( "DB_Process".DoorStat);
-	"MODBUS_TCP".data[52].%X0 := "DB_Process".ChargeStat;
-	
-	
-	
-	
-	//(APP写，PLC读)
-	//
-	"DB_Process".M2_ENABLED := ("MODBUS_TCP".data[110] <> 0);
-	"DB_Process".M2_STABLED := ("MODBUS_TCP".data[111] <> 0);
-	"DB_Process".M2_TO_0 := ("MODBUS_TCP".data[112] <> 0);
-	"DB_Process".M2_RESET_ALARM := ("MODBUS_TCP".data[113] <> 0);
-	"DB_Process".M2_TargetPos := WORD_TO_INT("MODBUS_TCP".data[114]);
-	"DB_Process".M2_TargetSpeed := WORD_TO_INT("MODBUS_TCP".data[115]);
-	"DB_Process".M2_AccDecTime := WORD_TO_INT("MODBUS_TCP".data[116]);
-	"DB_Process".M2_StartCmd := ("MODBUS_TCP".data[117] <> 0);
-	"DB_Process".M2_Stop := ("MODBUS_TCP".data[118] <> 0);
-	
-	"DB_Process".M3_ENABLED := ("MODBUS_TCP".data[120] <> 0);
-	"DB_Process".M3_STABLED := ("MODBUS_TCP".data[121] <> 0);
-	"DB_Process".M3_TO_0 := ("MODBUS_TCP".data[122] <> 0);
-	"DB_Process".M3_RESET_ALARM := ("MODBUS_TCP".data[123] <> 0);
-	"DB_Process".M3_TargetPos := WORD_TO_INT("MODBUS_TCP".data[124]);
-	"DB_Process".M3_TargetSpeed := WORD_TO_INT("MODBUS_TCP".data[125]);
-	"DB_Process".M3_AccDecTime := WORD_TO_INT("MODBUS_TCP".data[126]);
-	"DB_Process".M3_StartCmd := ("MODBUS_TCP".data[127] <> 0);
-	"DB_Process".M3_Stop := ("MODBUS_TCP".data[128] <> 0);
-	
-	"DB_Process".M1_ENABLED := ("MODBUS_TCP".data[130] <> 0);
-	"DB_Process".M1_STABLED := ("MODBUS_TCP".data[131] <> 0);
-	"DB_Process".M1_TO_0 := ("MODBUS_TCP".data[132] <> 0);
-	"DB_Process".M1_RESET_ALARM := ("MODBUS_TCP".data[133] <> 0);
-	"DB_Process".M1_TargetPos := WORD_TO_INT("MODBUS_TCP".data[134]);
-	"DB_Process".M1_TargetSpeed := WORD_TO_INT("MODBUS_TCP".data[135]);
-	"DB_Process".M1_AccDecTime := WORD_TO_INT("MODBUS_TCP".data[136]);
-	"DB_Process".M1_StartCmd := ("MODBUS_TCP".data[137] <> 0);
-	"DB_Process".M1_Stop := ("MODBUS_TCP".data[138] <> 0);
-	
-	"DB_Process".温度上限 := WORD_TO_INT("MODBUS_TCP".data[140]);
-	"DB_Process".温度下限 := WORD_TO_INT("MODBUS_TCP".data[141]);
-	"DB_Process".湿度上限 := WORD_TO_INT("MODBUS_TCP".data[142]);
-	"DB_Process".角度X阈值 := WORD_TO_INT("MODBUS_TCP".data[143]);
-	"DB_Process".角度Y阈值 := WORD_TO_INT("MODBUS_TCP".data[144]);
-	"DB_Process".角度Z阈值 := WORD_TO_INT("MODBUS_TCP".data[145]);
-	"DB_Process".角速度X阈值 := WORD_TO_INT("MODBUS_TCP".data[146]);
-	"DB_Process".角速度Y阈值 := WORD_TO_INT("MODBUS_TCP".data[147]);
-	"DB_Process".角速度Z阈值 := WORD_TO_INT("MODBUS_TCP".data[148]);
-	"DB_Process".加速度X阈值 := WORD_TO_INT("MODBUS_TCP".data[149]);
-	"DB_Process".加速度Y阈值 := WORD_TO_INT("MODBUS_TCP".data[150]);
-	"DB_Process".加速度Z阈值 := WORD_TO_INT("MODBUS_TCP".data[151]);
-	
-	"DB_Process".DOOR_CMD := ("MODBUS_TCP".data[152] <> 0);
-	"DB_Process".DOOR_STOP := ("MODBUS_TCP".data[153] <> 0);
-	"DB_Process".CHARFE_CMD := ("MODBUS_TCP".data[154] <> 0);
-	"DB_Process".CHARGE_STS:=WORD_TO_INT("MODBUS_TCP".data[155]);
-	
-	
-	
-END_FUNCTION
+
+
+//(APP写，PLC读)
+//
+"DB_Process".M2_ENABLED := ("MODBUS_TCP".data[110] <> 0);
+"DB_Process".M2_STABLED := ("MODBUS_TCP".data[111] <> 0);
+"DB_Process".M2_TO_0 := ("MODBUS_TCP".data[112] <> 0);
+"DB_Process".M2_RESET_ALARM := ("MODBUS_TCP".data[113] <> 0);
+"DB_Process".M2_TargetPos := WORD_TO_INT("MODBUS_TCP".data[114]);
+"DB_Process".M2_TargetSpeed := WORD_TO_INT("MODBUS_TCP".data[115]);
+"DB_Process".M2_AccDecTime := WORD_TO_INT("MODBUS_TCP".data[116]);
+"DB_Process".M2_StartCmd := ("MODBUS_TCP".data[117] <> 0);
+"DB_Process".M2_Stop := ("MODBUS_TCP".data[118] <> 0);
+
+"DB_Process".M3_ENABLED := ("MODBUS_TCP".data[120] <> 0);
+"DB_Process".M3_STABLED := ("MODBUS_TCP".data[121] <> 0);
+"DB_Process".M3_TO_0 := ("MODBUS_TCP".data[122] <> 0);
+"DB_Process".M3_RESET_ALARM := ("MODBUS_TCP".data[123] <> 0);
+"DB_Process".M3_TargetPos := WORD_TO_INT("MODBUS_TCP".data[124]);
+"DB_Process".M3_TargetSpeed := WORD_TO_INT("MODBUS_TCP".data[125]);
+"DB_Process".M3_AccDecTime := WORD_TO_INT("MODBUS_TCP".data[126]);
+"DB_Process".M3_StartCmd := ("MODBUS_TCP".data[127] <> 0);
+"DB_Process".M3_Stop := ("MODBUS_TCP".data[128] <> 0);
+
+"DB_Process".M1_ENABLED := ("MODBUS_TCP".data[130] <> 0);
+"DB_Process".M1_STABLED := ("MODBUS_TCP".data[131] <> 0);
+"DB_Process".M1_TO_0 := ("MODBUS_TCP".data[132] <> 0);
+"DB_Process".M1_RESET_ALARM := ("MODBUS_TCP".data[133] <> 0);
+"DB_Process".M1_TargetPos := WORD_TO_INT("MODBUS_TCP".data[134]);
+"DB_Process".M1_TargetSpeed := WORD_TO_INT("MODBUS_TCP".data[135]);
+"DB_Process".M1_AccDecTime := WORD_TO_INT("MODBUS_TCP".data[136]);
+"DB_Process".M1_StartCmd := ("MODBUS_TCP".data[137] <> 0);
+"DB_Process".M1_Stop := ("MODBUS_TCP".data[138] <> 0);
+
+"DB_Process".温度上限 := WORD_TO_INT("MODBUS_TCP".data[140]);
+"DB_Process".温度下限 := WORD_TO_INT("MODBUS_TCP".data[141]);
+"DB_Process".湿度上限 := WORD_TO_INT("MODBUS_TCP".data[142]);
+"DB_Process".角度X阈值 := WORD_TO_INT("MODBUS_TCP".data[143]);
+"DB_Process".角度Y阈值 := WORD_TO_INT("MODBUS_TCP".data[144]);
+"DB_Process".角度Z阈值 := WORD_TO_INT("MODBUS_TCP".data[145]);
+"DB_Process".角速度X阈值 := WORD_TO_INT("MODBUS_TCP".data[146]);
+"DB_Process".角速度Y阈值 := WORD_TO_INT("MODBUS_TCP".data[147]);
+"DB_Process".角速度Z阈值 := WORD_TO_INT("MODBUS_TCP".data[148]);
+"DB_Process".加速度X阈值 := WORD_TO_INT("MODBUS_TCP".data[149]);
+"DB_Process".加速度Y阈值 := WORD_TO_INT("MODBUS_TCP".data[150]);
+"DB_Process".加速度Z阈值 := WORD_TO_INT("MODBUS_TCP".data[151]);
+
+"DB_Process".DOOR_CMD := ("MODBUS_TCP".data[152] <> 0);
+"DB_Process".DOOR_STOP := ("MODBUS_TCP".data[153] <> 0);
+"DB_Process".CHARFE_CMD := ("MODBUS_TCP".data[154] <> 0);
+"DB_Process".CHARGE_STS:=WORD_TO_INT("MODBUS_TCP".data[155]);
+
+"DB_Process".M1_JOG_POS:="MODBUS_TCP".data[160].%X0;
+"DB_Process".M1_JOG_REV := ("MODBUS_TCP".data[161] <> 0);
+"DB_Process".M2_JOG_POS := ("MODBUS_TCP".data[162] <> 0);
+"DB_Process".M2_JOG_REV := ("MODBUS_TCP".data[163] <> 0);
+"DB_Process".M3_JOG_POS := ("MODBUS_TCP".data[164] <> 0);
+"DB_Process".M3_JOG_REV := ("MODBUS_TCP".data[165] <> 0);
+
+//=========
+// ==========================================
+// 参数断电保持与自动同步逻辑 
+
+// 1. Z运动最高位置 (166)
+IF "MODBUS_TCP".data[166] <> 0 AND ("MODBUS_TCP".data[166]) <> "DB_Process".M1_MaxPos THEN
+    // APP下发了新值，保存到PLC内部记忆区
+    "DB_Process".M1_MaxPos := ("MODBUS_TCP".data[166]);
+ELSIF "MODBUS_TCP".data[166] = 0 THEN
+    // 若寄存器为0，说明PLC刚重启或被清零，把内部记忆恢复给APP通讯区
+    "MODBUS_TCP".data[166] := ("DB_Process".M1_MaxPos);
+END_IF;
+
+// 2. Z运动最低位置 (167)
+IF "MODBUS_TCP".data[167] <> 0 AND ("MODBUS_TCP".data[167]) <> "DB_Process".M1_MinPos THEN
+    "DB_Process".M1_MinPos := ("MODBUS_TCP".data[167]);
+ELSIF "MODBUS_TCP".data[167] = 0 THEN
+    "MODBUS_TCP".data[167] := ("DB_Process".M1_MinPos);
+END_IF;
+
+// 3. X夹紧位置 (168)
+IF "MODBUS_TCP".data[168] <> 0 AND ("MODBUS_TCP".data[168]) <> "DB_Process".M2_ClampPos THEN
+    "DB_Process".M2_ClampPos := ("MODBUS_TCP".data[168]);
+ELSIF "MODBUS_TCP".data[168] = 0 THEN
+    "MODBUS_TCP".data[168] := ("DB_Process".M2_ClampPos);
+END_IF;
+
+// 4. X张开位置 (169)
+IF "MODBUS_TCP".data[169] <> 0 AND ("MODBUS_TCP".data[169]) <> "DB_Process".M2_OpenPos THEN
+    "DB_Process".M2_OpenPos := ("MODBUS_TCP".data[169]);
+ELSIF "MODBUS_TCP".data[169] = 0 THEN
+    "MODBUS_TCP".data[169] := ("DB_Process".M2_OpenPos);
+END_IF;
+
+// 5. Y夹紧位置 (170)
+IF "MODBUS_TCP".data[170] <> 0 AND ("MODBUS_TCP".data[170]) <> "DB_Process".M3_ClampPos THEN
+    "DB_Process".M3_ClampPos := ("MODBUS_TCP".data[170]);
+ELSIF "MODBUS_TCP".data[170] = 0 THEN
+    "MODBUS_TCP".data[170] := ("DB_Process".M3_ClampPos);
+END_IF;
+
+// 6. Y张开位置 (171)
+IF "MODBUS_TCP".data[171] <> 0 AND ("MODBUS_TCP".data[171]) <> "DB_Process".M3_OpenPos THEN
+    "DB_Process".M3_OpenPos := ("MODBUS_TCP".data[171]);
+ELSIF "MODBUS_TCP".data[171] = 0 THEN
+    "MODBUS_TCP".data[171] := ("DB_Process".M3_OpenPos);
+END_IF;
 

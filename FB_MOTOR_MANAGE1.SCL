@@ -40,16 +40,13 @@ bM1CmdPending	Bool
 bM2CmdPending	Bool
 bM3CmdPending	Bool
 
-
-
-#tReadInterval(IN := NOT #tReadInterval.Q, PT := T#400MS);
 REGION RT_FT
-    #rtM1Enable(CLK := "DB_Process".M1_ENABLED); // 使能置 1
-    #ftM1Enable(CLK := "DB_Process".M1_ENABLED); // 使能置 0
-    #rtM2Enable(CLK := "DB_Process".M2_ENABLED); // 使能置 1
-    #ftM2Enable(CLK := "DB_Process".M2_ENABLED); // 使能置 0
-    #rtM3Enable(CLK := "DB_Process".M3_ENABLED); // 使能置 1
-    #ftM3Enable(CLK := "DB_Process".M3_ENABLED); // 使能置 0
+    #rtM1Enable(CLK := "MODBUS_TCP".data[130].%X0); // 监听上位机地址
+    #ftM1Enable(CLK := "MODBUS_TCP".data[130].%X0);
+    #rtM2Enable(CLK := "MODBUS_TCP".data[110].%X0);
+    #ftM2Enable(CLK := "MODBUS_TCP".data[110].%X0);
+    #rtM3Enable(CLK := "MODBUS_TCP".data[120].%X0);
+    #ftM3Enable(CLK := "MODBUS_TCP".data[120].%X0);
     #rtSV1Err(CLK := "SV1_ERR" OR #Motor1.bError);
     #rtSV2Err(CLK := "SV2_ERR" OR #Motor2.bError);
     #rtSV3Err(CLK := "SV3_ERR" OR #Motor3.bError);
@@ -104,13 +101,83 @@ REGION CMD_LATCH
     IF #rtSV3Err.Q THEN
         #bM3ReadPending := TRUE;
     END_IF;
-    // 轮询到期也标记读取
+    // 仅在空闲且没有待处理命令时启动轮询，避免运动/通讯过程中持续堆积读请求
+    #tReadInterval(IN := NOT #tReadInterval.Q,
+                   PT := T#400MS);
+    
     IF #tReadInterval.Q THEN
         #bM1ReadPending := TRUE;
         #bM2ReadPending := TRUE;
         #bM3ReadPending := TRUE;
+        #tReadInterval(IN := FALSE,
+                       PT := T#400MS);
     END_IF;
 END_REGION
+
+// ==================== 自动流程控制 ====================
+
+// 1. Z上升启动
+IF "MODBUS_TCP".data[172] = 1 THEN
+    "MODBUS_TCP".data[130] := 1; // M1包含使能
+    "MODBUS_TCP".data[134] := "DB_Process".M1_MaxPos; // Z最高位置给M1
+    "MODBUS_TCP".data[172] := 0; // 清除触发位
+    "MODBUS_TCP".data[137] := 1; // 启动M1
+END_IF;
+
+// 2. Z下降启动
+IF "MODBUS_TCP".data[173] = 1 THEN
+    "MODBUS_TCP".data[130] := 1;
+    "MODBUS_TCP".data[134] := "DB_Process".M1_MinPos; // Z最低位置给M1
+    "MODBUS_TCP".data[173] := 0;
+    "MODBUS_TCP".data[137] := 1;
+END_IF;
+
+IF ABS(DINT_TO_INT(#Motor3.diActualPos) - WORD_TO_INT("MODBUS_TCP".data[170])) <= 10 THEN
+    "DB_Process".M3AtClaw := TRUE;
+    "DB_Process".M3AtOpen := FALSE;
+ELSE
+    "DB_Process".M3AtClaw := FALSE;
+END_IF;
+// 3. 归中夹紧启动 (先动M3，再动M2)
+IF "MODBUS_TCP".data[174] = 1 THEN
+    "MODBUS_TCP".data[120] := 1; // M3使能
+    "MODBUS_TCP".data[124] := "DB_Process".M3_ClampPos; // Y夹紧位置给M3
+    "MODBUS_TCP".data[174] := 0;
+    "MODBUS_TCP".data[127] := 1; // 启动M3
+    "DB_Process".WaitM3_Clamp := TRUE;
+END_IF;
+
+// 如果处于等待M3夹紧的流程中，且监控到了M3已到位 (M3AtPos)
+IF "DB_Process".WaitM3_Clamp AND "DB_Process".M3AtClaw THEN
+    "MODBUS_TCP".data[110] := 1; // M2使能
+    "MODBUS_TCP".data[114] := "DB_Process".M2_ClampPos; // X夹紧位置给M2
+    "MODBUS_TCP".data[117] := 1; // 启动M2
+    "DB_Process".WaitM3_Clamp := FALSE;
+END_IF;
+
+IF ABS(DINT_TO_INT(#Motor2.diActualPos) - WORD_TO_INT("MODBUS_TCP".data[169])) <= 10 THEN
+    "DB_Process".M2AtClaw := FALSE;
+    "DB_Process".M2AtOpen := TRUE;
+ELSE
+    "DB_Process".M2AtOpen := FALSE;
+END_IF;
+// 4. 归中张开启动 (先动M2，再动M3)
+IF "MODBUS_TCP".data[175] = 1 THEN
+    "MODBUS_TCP".data[110] := 1; // 
+    "MODBUS_TCP".data[114] := "DB_Process".M2_OpenPos; // 张开位置给M2
+    "MODBUS_TCP".data[175] := 0;
+    "MODBUS_TCP".data[117] := 1; // 启动M2
+    "DB_Process".WaitM2_Open := TRUE;
+END_IF;
+
+// 如果处于等待M2张开的流程中，且监控到了M2已到位 (M2AtPos)
+IF "DB_Process".WaitM2_Open AND "DB_Process".M2AtOpen THEN
+    "MODBUS_TCP".data[120] := 1; // M3使能
+    "MODBUS_TCP".data[124] := "DB_Process".M3_OpenPos; // 张开位置给M3
+    "MODBUS_TCP".data[127] := 1; // 启动M3
+    "DB_Process".WaitM2_Open := FALSE;
+END_IF;
+
 CASE #iStep OF
     0: // 空闲：命令优先，读取其次
         // 命令优先级高于轮询
@@ -137,32 +204,34 @@ CASE #iStep OF
 
    1:
         #Motor1(
-                iSlaveAddr   := "DB_Process".M1_StationID,
-                bStart       := "DB_Process".M1_StartCmd,
-                bStop        := "DB_Process".M1_Stop,
-                bReadPos     := FALSE,
-                bHome        := "DB_Process".M1_TO_0,
-                bEnable      := "DB_Process".M1_ENABLED,
-                bJogPos      := "DB_Process".M1_JOG_POS,
-                bJogRev      := "DB_Process".M1_JOG_REV,
-                bSV_ERR      := "SV1_ERR",
-                iAccDecTime  := "DB_Process".M1_AccDecTime,
-                iPosition    := "DB_Process".M1_TargetPos,
-                iSpeed       := "DB_Process".M1_TargetSpeed,
+                iSlaveAddr := "DB_Process".M1_StationID,
+                bStart := "DB_Process".M1_StartCmd,
+                bStop := "DB_Process".M1_Stop,
+                bReadPos := FALSE,
+                bHome := "DB_Process".M1_TO_0,
+                bEnable := "DB_Process".M1_ENABLED,
+                bJogPos := "DB_Process".M1_JOG_POS,
+                bJogRev := "DB_Process".M1_JOG_REV,
+                bSV_ERR := "SV1_ERR",
+                iAccDecTime := "DB_Process".M1_AccDecTime,
+                iPosition := "DB_Process".M1_TargetPos,
+                iSpeed := "DB_Process".M1_TargetSpeed,
                 ioStartStatus := "MODBUS_TCP".data[137],
-                ioStopStatus  := "MODBUS_TCP".data[138],
-                diActualPos  => "DB_Process".M1_ActPos,
-                iActSpeed    => "DB_Process".M1_ActSpeed,
-                iSerCode     => "DB_Process".M1SerCode,
-                bSerAlar     => "DB_Process".M1SerAlar,
-                bEnableDone  => "DB_Process".M1Enable,
-                iHomeDone    => "DB_Process".M1Look_0,
-                INI_MASTER   := #Master_Instance
+                ioStopStatus := "MODBUS_TCP".data[138],
+                ioEnable:="MODBUS_TCP".data[130],
+                diActualPos => "DB_Process".M1_ActPos,
+                iActSpeed => "DB_Process".M1_ActSpeed,
+                iSerCode => "DB_Process".M1SerCode,
+                bSerAlar => "DB_Process".M1SerAlar,
+                bEnableDone => "DB_Process".M1Enable,
+                iHomeDone => "DB_Process".M1Look_0,
+                INI_MASTER := #Master_Instance
         );
-        
-        IF #Motor1.bDone OR #Motor1.bReadDone OR #Motor1.bError OR #tMotorTimeout.Q THEN  
+        #tMotorTimeout(IN := TRUE,
+                       PT := T#3S);
+        IF #Motor2.bDone OR #Motor2.bError OR #Motor2.bReadDone OR #tMotorTimeout.Q THEN
             #tMotorTimeout(IN := FALSE,
-                           PT := T#5S);
+                           PT := T#3S);
             "DB_Process".M1_StartCmd := FALSE;
             "DB_Process".M1_Stop := FALSE;
             "DB_Process".M1_TO_0 := FALSE;
@@ -173,7 +242,6 @@ CASE #iStep OF
                 #bM1ReadPending := TRUE;
             END_IF;
             #Motor1.bDone := FALSE;
-            #Motor1.bReadDone := FALSE;
             #Motor1.bError := FALSE;
             #iStep := 0;
         END_IF;
@@ -197,6 +265,7 @@ CASE #iStep OF
                 iSpeed       := "DB_Process".M2_TargetSpeed,
                 ioStartStatus := "MODBUS_TCP".data[117],
                 ioStopStatus  := "MODBUS_TCP".data[118],
+                ioEnable:="MODBUS_TCP".data[110],
                 diActualPos  => "DB_Process".M2_ActPos,
                 iActSpeed    => "DB_Process".M2_ActSpeed,
                 iSerCode     => "DB_Process".M2SerCode,
@@ -205,10 +274,11 @@ CASE #iStep OF
                 iHomeDone    => "DB_Process".M2Look_0,
                 INI_MASTER   := #Master_Instance
         );
-        
-        IF #Motor2.bDone OR #Motor2.bReadDone OR #Motor2.bError OR #tMotorTimeout.Q THEN  
+        #tMotorTimeout(IN := TRUE,
+                       PT := T#3S);
+        IF #Motor2.bDone OR #Motor2.bError OR #Motor2.bReadDone OR #tMotorTimeout.Q THEN
             #tMotorTimeout(IN := FALSE,
-                           PT := T#5S);
+                           PT := T#3S);
             "DB_Process".M2_StartCmd := FALSE;
             "DB_Process".M2_Stop := FALSE;
             "DB_Process".M2_TO_0 := FALSE;
@@ -218,7 +288,6 @@ CASE #iStep OF
                 #bM2ReadPending := TRUE;
             END_IF;
             #Motor2.bDone := FALSE;
-            #Motor2.bReadDone := FALSE;
             #Motor2.bError := FALSE;
             #iStep := 0;
         END_IF;
@@ -242,6 +311,7 @@ CASE #iStep OF
                 iSpeed       := "DB_Process".M3_TargetSpeed,
                 ioStartStatus := "MODBUS_TCP".data[127],
                 ioStopStatus  := "MODBUS_TCP".data[128],
+                ioEnable:="MODBUS_TCP".data[120],
                 diActualPos  => "DB_Process".M3_ActPos,
                 iActSpeed    => "DB_Process".M3_ActSpeed,
                 iSerCode     => "DB_Process".M3SerCode,
@@ -250,10 +320,11 @@ CASE #iStep OF
                 iHomeDone    => "DB_Process".M3Look_0,
                 INI_MASTER   := #Master_Instance
         );
-        
-        IF #Motor3.bDone OR #Motor3.bReadDone OR #Motor3.bError OR #tMotorTimeout.Q THEN  
+        #tMotorTimeout(IN := TRUE,
+                       PT := T#3S);
+        IF #Motor3.bDone OR #Motor3.bError OR #Motor3.bReadDone  OR #tMotorTimeout.Q THEN
             #tMotorTimeout(IN := FALSE,
-                           PT := T#5S);
+                           PT := T#3S);
             "DB_Process".M3_StartCmd := FALSE;
             "DB_Process".M3_Stop := FALSE;
             "DB_Process".M3_TO_0 := FALSE;
@@ -263,7 +334,6 @@ CASE #iStep OF
                 #bM3ReadPending := TRUE;
             END_IF;
             #Motor3.bDone := FALSE;
-            #Motor3.bReadDone := FALSE;
             #Motor3.bError := FALSE;
             #iStep := 0;
         END_IF; 
@@ -295,7 +365,11 @@ CASE #iStep OF
             #bM1ReadPos := FALSE;
             #Motor1.bReadDone := FALSE;
             #Motor1.bError := FALSE;
-            #iStep := 11;
+            IF #bM1CmdPending OR #bM2CmdPending OR #bM3CmdPending THEN
+                #iStep := 0; // 有命令到达时，中断后续轴读取，先执行命令
+            ELSE
+                #iStep := 11;
+            END_IF;
         END_IF;
         
     11: // 读M2状态
@@ -320,7 +394,11 @@ CASE #iStep OF
             #bM2ReadPos := FALSE;
             #Motor2.bReadDone := FALSE;
             #Motor2.bError := FALSE;
-            #iStep := 12;
+            IF #bM1CmdPending OR #bM2CmdPending OR #bM3CmdPending THEN
+                #iStep := 0; // 有命令到达时，中断后续轴读取，先执行命令
+            ELSE
+                #iStep := 12;
+            END_IF;
         END_IF;
         
     12: // 读M3状态
